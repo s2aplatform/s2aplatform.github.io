@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-    <title>S2A Elite - Multi-Room Terminal</title>
+    <title>S2A Elite - Roblox Dev Terminal</title>
     <script src='https://8x8.vc/vpaas-magic-cookie-36a469735d454659a5848600885e3532/external_api.js'></script>
     <style>
         :root {
@@ -25,30 +25,46 @@
         /* --- AUTH & LAYOUT --- */
         #auth-overlay { position: fixed; inset: 0; background: #0b0b0d; z-index: 10000; display: flex; justify-content: center; align-items: center; background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #0b0b0d 100%); }
         .auth-card { background: rgba(25, 25, 30, 0.95); padding: 40px; border-radius: 28px; width: 90%; max-width: 400px; text-align: center; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); }
-        #main-platform { display: none; flex-direction: column; width: 95%; max-width: 1000px; height: 85vh; background: var(--card-bg); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; }
+        #main-platform { display: none; flex-direction: column; width: 95%; max-width: 1150px; height: 88vh; background: var(--card-bg); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; }
         
         /* --- NAV & ROOM BAR --- */
-        nav { background: var(--nav-bg); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
-        #room-bar { background: var(--nav-bg); padding: 10px 20px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); align-items: center; flex-wrap: wrap; }
-        .room-input { background: var(--input-bg); border: 1px solid var(--border); color: white; padding: 6px 12px; border-radius: 6px; flex: 1; }
+        nav { background: var(--nav-bg); padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); gap: 10px; }
+        .dev-credit { font-size: 0.78rem; color: var(--subtext); background: rgba(255, 109, 0, 0.1); border: 1px solid rgba(255, 109, 0, 0.3); padding: 4px 12px; border-radius: 20px; text-align: center; }
+        .dev-credit b { color: var(--primary); }
 
-        /* --- CHAT MESSAGES --- */
+        #room-bar { background: var(--nav-bg); padding: 10px 20px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); align-items: center; flex-wrap: wrap; }
+        .room-input { background: var(--input-bg); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; flex: 1; }
+
+        /* --- MAIN CONTENT SPLIT (CHAT + ONLINE SIDEBAR) --- */
+        .content-wrapper { display: flex; flex: 1; overflow: hidden; }
+        .chat-section { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+
         #chat-messages { flex: 1; overflow-y: auto; padding: 25px; display: flex; flex-direction: column; gap: 12px; background: var(--chat-bg); }
-        .message { background: var(--msg-bg); padding: 12px 16px; border-radius: 12px; max-width: 70%; position: relative; }
+        .message { background: var(--msg-bg); padding: 12px 16px; border-radius: 12px; max-width: 75%; position: relative; word-wrap: break-word; }
         .message.mine { align-self: flex-end; background: var(--primary); color: white; }
         .message b { font-size: 0.75rem; color: var(--primary); display: block; margin-bottom: 2px; }
         .message.mine b { color: rgba(255,255,255,0.8); }
         .message.big-style { border: 3px solid var(--gold); background: #000 !important; max-width: 90%; }
         .message.big-style span { font-size: 2.2rem; font-weight: 800; color: var(--gold); }
-        .delete-btn { position: absolute; top: 5px; right: 8px; cursor: pointer; opacity: 0; }
-        .message:hover .delete-btn { opacity: 0.6; }
+
+        /* --- ONLINE USERS SIDEBAR --- */
+        #online-sidebar { width: 230px; background: var(--nav-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+        .sidebar-header { padding: 14px 16px; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.5px; color: var(--subtext); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+        #online-users-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+        .online-user-item { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; padding: 8px 10px; border-radius: 8px; background: var(--msg-bg); }
+        .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
+
+        @media (max-width: 700px) {
+            #online-sidebar { width: 140px; }
+            .dev-credit { display: none; }
+        }
 
         /* --- UI COMPONENTS --- */
         .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; display: flex; align-items: center; gap: 5px; }
         .btn-primary { background: var(--primary); color: white; }
         .btn-secondary { background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border); }
         .input-area { background: var(--nav-bg); padding: 20px; border-top: 1px solid var(--border); }
-        #broadcast-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 20000; display: none; justify-content: center; align-items: center; text-align: center; color: var(--broadcast); font-size: 3rem; font-weight: 900; }
+        #broadcast-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 20000; display: none; justify-content: center; align-items: center; text-align: center; color: var(--broadcast); font-size: 3rem; font-weight: 900; padding: 20px; }
     </style>
 </head>
 <body data-theme="dark">
@@ -56,10 +72,11 @@
     <!-- Auth UI -->
     <div id="auth-overlay">
         <div class="auth-card">
-            <h1 style="color:white">S2A<span>.</span>Elite</h1>
+            <h1 style="color:white; margin-bottom: 5px;">S2A<span style="color:var(--primary)">.</span>Elite</h1>
+            <p style="color:var(--subtext); font-size: 0.75rem; margin-bottom: 20px;">Designed for Roblox Development chatting, By <b style="color:var(--primary)">Bobatak7096</b></p>
             <button id="google-login-btn" class="btn btn-secondary" style="width:100%; margin-bottom:15px; justify-content:center; background:white; color:black">Google Login</button>
-            <input type="email" id="email" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box" placeholder="Email">
-            <input type="password" id="password" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box" placeholder="Password">
+            <input type="email" id="email" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box; color:white;" placeholder="Email">
+            <input type="password" id="password" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box; color:white;" placeholder="Password">
             <div style="display:flex; gap:10px">
                 <button id="email-login-btn" class="btn btn-primary" style="flex:2; justify-content:center">Login</button>
                 <button id="email-signup-btn" class="btn btn-secondary" style="flex:1; justify-content:center">Sign Up</button>
@@ -75,6 +92,12 @@
                 <b style="color:var(--primary)">S2A ELITE</b>
                 <button class="btn btn-secondary" id="theme-toggle" style="font-size:0.7rem; padding:4px 8px">Mode</button>
             </div>
+
+            <!-- TOP CREDIT BANNER -->
+            <div class="dev-credit">
+                🛠️ Designed for Roblox Development chatting, By <b>Bobatak7096</b>
+            </div>
+
             <div style="display:flex; align-items:center; gap:15px">
                 <div style="color:var(--gold); font-weight:bold">💰 <span id="coin-count">0</span></div>
                 <button id="logout-btn" class="btn btn-secondary" style="font-size:0.7rem; padding:4px 8px">Logout</button>
@@ -86,20 +109,34 @@
             <button onclick="joinRoom('global')" class="btn btn-primary" style="font-size:0.7rem; background:#444">🌍 GLOBAL</button>
             <input type="text" id="room-code-input" class="room-input" placeholder="Room Code...">
             <button onclick="joinRoom()" class="btn btn-primary" style="font-size:0.7rem">JOIN</button>
-            <span id="current-room-display" style="font-size:0.75rem; color:var(--gold); margin-left:auto">Room: Global</span>
+            <span id="current-room-display" style="font-size:0.75rem; color:var(--gold); margin-left:auto">Room: GLOBAL</span>
         </div>
 
-        <div id="chat-messages"></div>
+        <!-- SPLIT AREA: CHAT ON LEFT, ONLINE LIST ON RIGHT -->
+        <div class="content-wrapper">
+            <div class="chat-section">
+                <div id="chat-messages"></div>
 
-        <div class="input-area">
-            <div style="display:flex; gap:10px; margin-bottom:10px">
-                <input type="text" id="chat-input" class="room-input" style="padding:12px" placeholder="Transmit message...">
-                <button id="send-btn" class="btn btn-primary">Send</button>
+                <div class="input-area">
+                    <div style="display:flex; gap:10px; margin-bottom:10px">
+                        <input type="text" id="chat-input" class="room-input" style="padding:12px" placeholder="Transmit message...">
+                        <button id="send-btn" class="btn btn-primary">Send</button>
+                    </div>
+                    <div id="cooldown-text" style="display:none; color:var(--danger); font-size:0.7rem; margin-bottom:5px">Wait <span id="seconds">3</span>s...</div>
+                    <div style="display:flex; gap:10px">
+                        <button id="redeem-big" onclick="sendMessage('big')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--gold)" disabled>BIG (100💰)</button>
+                        <button id="redeem-broadcast" onclick="sendMessage('broadcast')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--broadcast)" disabled>BROADCAST (500💰)</button>
+                    </div>
+                </div>
             </div>
-            <div id="cooldown-text" style="display:none; color:var(--danger); font-size:0.7rem; margin-bottom:5px">Wait <span id="seconds">3</span>s...</div>
-            <div style="display:flex; gap:10px">
-                <button id="redeem-big" onclick="sendMessage('big')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--gold)" disabled>BIG (100💰)</button>
-                <button id="redeem-broadcast" onclick="sendMessage('broadcast')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--broadcast)" disabled>BROADCAST (500💰)</button>
+
+            <!-- ONLINE USERS LIST SIDEBAR -->
+            <div id="online-sidebar">
+                <div class="sidebar-header">
+                    <span>ONLINE DEVS</span>
+                    <span id="online-count" style="color:var(--success)">0</span>
+                </div>
+                <div id="online-users-list"></div>
             </div>
         </div>
     </div>
@@ -109,7 +146,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getDatabase, ref, push, onChildAdded, onValue, runTransaction, serverTimestamp, off, set } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+        import { getDatabase, ref, push, onChildAdded, onValue, runTransaction, serverTimestamp, off, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyAVPhbTlWBa0xBw0wo2wMU7XwynwqwVzGM",
@@ -126,11 +163,61 @@
 
         let currentRoom = "global", currentCoins = 0, lastSentTime = 0, messageListener = null;
 
+        // --- ONLINE PRESENCE SYSTEM ---
+        function setupOnlinePresence(user) {
+            const userName = user.displayName || user.email.split('@')[0];
+            const userStatusRef = ref(db, `online_users/${user.uid}`);
+            const connectedRef = ref(db, '.info/connected');
+
+            onValue(connectedRef, (snap) => {
+                if (snap.val() === true) {
+                    // Automatically remove user from online list when they close tab/disconnect
+                    onDisconnect(userStatusRef).remove();
+                    // Set user as online
+                    set(userStatusRef, {
+                        name: userName,
+                        status: "online",
+                        lastSeen: serverTimestamp()
+                    });
+                }
+            });
+        }
+
+        // Listen for changes in the online users list
+        onValue(ref(db, 'online_users'), (snap) => {
+            const listEl = document.getElementById('online-users-list');
+            const countEl = document.getElementById('online-count');
+            listEl.innerHTML = "";
+            
+            const users = snap.val();
+            if (!users) {
+                countEl.innerText = "0";
+                return;
+            }
+
+            const entries = Object.entries(users);
+            countEl.innerText = entries.length;
+
+            entries.forEach(([uid, data]) => {
+                const item = document.createElement('div');
+                item.className = 'online-user-item';
+                const isMe = uid === auth.currentUser?.uid;
+                item.innerHTML = `
+                    <span class="status-dot"></span>
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                        ${data.name} ${isMe ? '<b style="color:var(--primary); font-size:0.7rem;">(You)</b>' : ''}
+                    </span>
+                `;
+                listEl.appendChild(item);
+            });
+        });
+
         // --- AUTH ---
         onAuthStateChanged(auth, (u) => {
             document.getElementById('auth-overlay').style.display = u ? 'none' : 'flex';
             document.getElementById('main-platform').style.display = u ? 'flex' : 'none';
             if(u) {
+                setupOnlinePresence(u);
                 onValue(ref(db, `users/${u.uid}/coins`), (s) => {
                     currentCoins = s.val() || 0;
                     document.getElementById('coin-count').innerText = currentCoins;
@@ -175,7 +262,7 @@
             lastSentTime = Date.now();
             runTransaction(ref(db, `users/${auth.currentUser.uid}/coins`), (v) => type === 'normal' ? (v || 0) + 10 : (v || 0) - cost);
 
-            const name = auth.currentUser.email.split('@')[0];
+            const name = auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
             if(type === 'broadcast') {
                 set(ref(db, 'global_broadcast'), { name, text, expiry: Date.now() + 7000 });
             } else {
@@ -191,7 +278,7 @@
             let left = 3;
             const t = setInterval(() => {
                 left--; sec.innerText = left;
-                if(left <= 0) { clearInterval(t); btn.disabled = false; cd.style.display = 'none'; }
+                if(left <= 0) { clearInterval(t); btn.disabled = false; cd.style.display = 'none'; sec.innerText = "3"; }
             }, 1000);
         }
 
@@ -206,13 +293,21 @@
             }
         });
 
-        // --- INTERFACE ---
+        // --- INTERFACE & LOGOUT CLEANUP ---
         document.getElementById('send-btn').onclick = () => sendMessage('normal');
+        document.getElementById('chat-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter' && !document.getElementById('send-btn').disabled) sendMessage('normal');
+        });
         document.getElementById('theme-toggle').onclick = () => document.body.setAttribute('data-theme', document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
         document.getElementById('email-login-btn').onclick = () => signInWithEmailAndPassword(auth, email.value, password.value).catch(e => alert(e.message));
         document.getElementById('email-signup-btn').onclick = () => createUserWithEmailAndPassword(auth, email.value, password.value).catch(e => alert(e.message));
         document.getElementById('google-login-btn').onclick = () => signInWithPopup(auth, googleProvider);
-        document.getElementById('logout-btn').onclick = () => signOut(auth);
+        document.getElementById('logout-btn').onclick = async () => {
+            if (auth.currentUser) {
+                await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            }
+            signOut(auth);
+        };
     </script>
 </body>
 </html>
