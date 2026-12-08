@@ -22,9 +22,12 @@
 
         body { font-family: 'Segoe UI', sans-serif; margin: 0; background: var(--bg); color: var(--text); height: 100vh; display: flex; justify-content: center; align-items: center; overflow: hidden; }
 
-        /* --- AUTH & LAYOUT --- */
-        #auth-overlay { position: fixed; inset: 0; background: #0b0b0d; z-index: 10000; display: flex; justify-content: center; align-items: center; background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #0b0b0d 100%); }
-        .auth-card { background: rgba(25, 25, 30, 0.95); padding: 40px; border-radius: 28px; width: 90%; max-width: 400px; text-align: center; border: 1px solid rgba(255,255,255,0.1); backdrop-filter: blur(10px); }
+        /* --- MODALS (USERNAME ENTRY & OPTIONAL LOGIN) --- */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(11, 11, 13, 0.92); z-index: 10000; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(8px); }
+        .modal-card { background: rgba(25, 25, 30, 0.98); padding: 36px; border-radius: 24px; width: 90%; max-width: 400px; text-align: center; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 20px 50px rgba(0,0,0,0.6); position: relative; }
+        .close-modal { position: absolute; top: 16px; right: 18px; background: transparent; border: none; color: var(--subtext); font-size: 1.2rem; cursor: pointer; }
+        .close-modal:hover { color: white; }
+
         #main-platform { display: none; flex-direction: column; width: 95%; max-width: 1150px; height: 88vh; background: var(--card-bg); border-radius: 16px; border: 1px solid var(--border); overflow: hidden; }
         
         /* --- NAV & ROOM BAR --- */
@@ -33,7 +36,8 @@
         .dev-credit b { color: var(--primary); }
 
         #room-bar { background: var(--nav-bg); padding: 10px 20px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); align-items: center; flex-wrap: wrap; }
-        .room-input { background: var(--input-bg); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; flex: 1; }
+        .room-input { background: var(--input-bg); border: 1px solid var(--border); color: var(--text); padding: 6px 12px; border-radius: 6px; flex: 1; outline: none; }
+        .room-input:focus { border-color: var(--primary); }
 
         /* --- MAIN CONTENT SPLIT (CHAT + ONLINE SIDEBAR) --- */
         .content-wrapper { display: flex; flex: 1; overflow: hidden; }
@@ -43,7 +47,7 @@
         .message { background: var(--msg-bg); padding: 12px 16px; border-radius: 12px; max-width: 75%; position: relative; word-wrap: break-word; }
         .message.mine { align-self: flex-end; background: var(--primary); color: white; }
         .message b { font-size: 0.75rem; color: var(--primary); display: block; margin-bottom: 2px; }
-        .message.mine b { color: rgba(255,255,255,0.8); }
+        .message.mine b { color: rgba(255,255,255,0.85); }
         .message.big-style { border: 3px solid var(--gold); background: #000 !important; max-width: 90%; }
         .message.big-style span { font-size: 2.2rem; font-weight: 800; color: var(--gold); }
 
@@ -54,38 +58,56 @@
         .online-user-item { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; padding: 8px 10px; border-radius: 8px; background: var(--msg-bg); }
         .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--success); box-shadow: 0 0 8px var(--success); flex-shrink: 0; }
 
-        @media (max-width: 700px) {
+        @media (max-width: 750px) {
             #online-sidebar { width: 140px; }
             .dev-credit { display: none; }
         }
 
         /* --- UI COMPONENTS --- */
         .btn { padding: 8px 16px; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; display: flex; align-items: center; gap: 5px; }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-primary { background: var(--primary); color: white; }
         .btn-secondary { background: rgba(255,255,255,0.05); color: var(--text); border: 1px solid var(--border); }
+        .btn-gold { background: rgba(255, 215, 0, 0.15); color: var(--gold); border: 1px solid rgba(255, 215, 0, 0.4); }
         .input-area { background: var(--nav-bg); padding: 20px; border-top: 1px solid var(--border); }
         #broadcast-screen { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 20000; display: none; justify-content: center; align-items: center; text-align: center; color: var(--broadcast); font-size: 3rem; font-weight: 900; padding: 20px; }
     </style>
 </head>
 <body data-theme="dark">
 
-    <!-- Auth UI -->
-    <div id="auth-overlay">
-        <div class="auth-card">
+    <!-- 1. GUEST USERNAME ENTRY MODAL (REQUIRED BEFORE ENTERING CHAT) -->
+    <div id="username-overlay" class="modal-overlay">
+        <div class="modal-card">
             <h1 style="color:white; margin-bottom: 5px;">S2A<span style="color:var(--primary)">.</span>Elite</h1>
-            <p style="color:var(--subtext); font-size: 0.75rem; margin-bottom: 20px;">Designed for Roblox Development chatting, By <b style="color:var(--primary)">Bobatak7096</b></p>
-            <button id="google-login-btn" class="btn btn-secondary" style="width:100%; margin-bottom:15px; justify-content:center; background:white; color:black">Google Login</button>
-            <input type="email" id="email" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box; color:white;" placeholder="Email">
-            <input type="password" id="password" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box; color:white;" placeholder="Password">
+            <p style="color:var(--subtext); font-size: 0.78rem; margin-bottom: 20px;">
+                Designed for Roblox Development chatting, By <b style="color:var(--primary)">Bobatak7096</b>
+            </p>
+            <input type="text" id="guest-username-input" class="room-input" style="width:100%; margin-bottom:12px; display:block; box-sizing:border-box; padding: 12px; color:white; background:#141414;" placeholder="Enter your Roblox / Dev Username..." maxlength="20">
+            <button id="enter-chat-btn" class="btn btn-primary" style="width:100%; justify-content:center; padding: 12px;">Enter Chat as Guest</button>
+            <div style="margin-top: 14px; font-size: 0.75rem; color: var(--subtext);">
+                Want to earn 💰 Coins? <a href="#" id="open-login-from-start" style="color: var(--gold); text-decoration: none; font-weight: bold;">Sign In / Register</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. OPTIONAL LOGIN / SIGN UP MODAL (UNLOCKS COINS) -->
+    <div id="auth-overlay" class="modal-overlay" style="display: none; z-index: 10001;">
+        <div class="modal-card">
+            <button id="close-auth-btn" class="close-modal">✕</button>
+            <h2 style="color:white; margin-bottom: 5px;">Unlock <span style="color:var(--gold)">Coins 💰</span></h2>
+            <p style="color:var(--subtext); font-size: 0.78rem; margin-bottom: 20px;">Sign in or create an account to earn +10💰 per message and unlock Big & Broadcast messages.</p>
+            <button id="google-login-btn" class="btn btn-secondary" style="width:100%; margin-bottom:15px; justify-content:center; background:white; color:black">Continue with Google</button>
+            <input type="email" id="email" class="room-input" style="width:100%; margin-bottom:10px; display:block; box-sizing:border-box; padding: 10px; color:white; background:#141414;" placeholder="Email">
+            <input type="password" id="password" class="room-input" style="width:100%; margin-bottom:12px; display:block; box-sizing:border-box; padding: 10px; color:white; background:#141414;" placeholder="Password">
             <div style="display:flex; gap:10px">
                 <button id="email-login-btn" class="btn btn-primary" style="flex:2; justify-content:center">Login</button>
                 <button id="email-signup-btn" class="btn btn-secondary" style="flex:1; justify-content:center">Sign Up</button>
             </div>
-            <div id="auth-error" style="color:red; font-size:0.8rem; margin-top:10px"></div>
+            <div id="auth-error" style="color:var(--danger); font-size:0.8rem; margin-top:10px"></div>
         </div>
     </div>
 
-    <!-- Main Platform -->
+    <!-- 3. MAIN PLATFORM -->
     <div id="main-platform">
         <nav>
             <div style="display:flex; align-items:center; gap:10px">
@@ -98,9 +120,19 @@
                 🛠️ Designed for Roblox Development chatting, By <b>Bobatak7096</b>
             </div>
 
-            <div style="display:flex; align-items:center; gap:15px">
-                <div style="color:var(--gold); font-weight:bold">💰 <span id="coin-count">0</span></div>
-                <button id="logout-btn" class="btn btn-secondary" style="font-size:0.7rem; padding:4px 8px">Logout</button>
+            <!-- TOP RIGHT: GUEST LOGIN PROMPT OR ACCOUNT COINS -->
+            <div style="display:flex; align-items:center; gap:10px">
+                <!-- Shown when playing as Guest -->
+                <div id="guest-nav-controls" style="display:flex; align-items:center; gap:8px;">
+                    <span id="guest-badge" style="font-size:0.75rem; color:var(--subtext);">Guest</span>
+                    <button id="top-login-btn" class="btn btn-gold" style="font-size:0.72rem; padding:5px 10px;">🔑 Login to Unlock Coins</button>
+                </div>
+
+                <!-- Shown when Signed In -->
+                <div id="user-nav-controls" style="display:none; align-items:center; gap:12px;">
+                    <div style="color:var(--gold); font-weight:bold; font-size:0.9rem;">💰 <span id="coin-count">0</span></div>
+                    <button id="logout-btn" class="btn btn-secondary" style="font-size:0.7rem; padding:4px 8px">Logout</button>
+                </div>
             </div>
         </nav>
 
@@ -124,8 +156,8 @@
                     </div>
                     <div id="cooldown-text" style="display:none; color:var(--danger); font-size:0.7rem; margin-bottom:5px">Wait <span id="seconds">3</span>s...</div>
                     <div style="display:flex; gap:10px">
-                        <button id="redeem-big" onclick="sendMessage('big')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--gold)" disabled>BIG (100💰)</button>
-                        <button id="redeem-broadcast" onclick="sendMessage('broadcast')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--broadcast)" disabled>BROADCAST (500💰)</button>
+                        <button id="redeem-big" onclick="sendMessage('big')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--gold)" disabled>🔒 BIG (100💰)</button>
+                        <button id="redeem-broadcast" onclick="sendMessage('broadcast')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--broadcast)" disabled>🔒 BROADCAST (500💰)</button>
                     </div>
                 </div>
             </div>
@@ -145,7 +177,7 @@
 
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
         import { getDatabase, ref, push, onChildAdded, onValue, runTransaction, serverTimestamp, off, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
         const firebaseConfig = {
@@ -161,21 +193,77 @@
         const db = getDatabase(app);
         const googleProvider = new GoogleAuthProvider();
 
-        let currentRoom = "global", currentCoins = 0, lastSentTime = 0, messageListener = null;
+        let currentRoom = "global";
+        let currentCoins = 0;
+        let lastSentTime = 0;
+        let messageListener = null;
+        let coinListenerRef = null;
+        let chosenGuestName = localStorage.getItem('s2a_guest_name') || "";
+
+        // Pre-fill saved username if available
+        if (chosenGuestName) {
+            document.getElementById('guest-username-input').value = chosenGuestName;
+        }
+
+        // --- GUEST ENTRY FLOW ---
+        async function enterAsGuest() {
+            const nameInput = document.getElementById('guest-username-input').value.trim();
+            if (!nameInput) return alert("Please enter a username first!");
+            
+            chosenGuestName = nameInput;
+            localStorage.setItem('s2a_guest_name', chosenGuestName);
+
+            try {
+                // Uses Firebase Anonymous Auth so database security rules (auth != null) stay protected
+                if (!auth.currentUser) {
+                    await signInAnonymously(auth);
+                } else {
+                    initializeSession(auth.currentUser);
+                }
+            } catch (e) {
+                alert("Connection error: " + e.message);
+            }
+        }
+
+        document.getElementById('enter-chat-btn').onclick = enterAsGuest;
+        document.getElementById('guest-username-input').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') enterAsGuest();
+        });
+
+        // --- MODAL CONTROLS ---
+        document.getElementById('top-login-btn').onclick = () => {
+            document.getElementById('auth-overlay').style.display = 'flex';
+        };
+        document.getElementById('open-login-from-start').onclick = (e) => {
+            e.preventDefault();
+            document.getElementById('auth-overlay').style.display = 'flex';
+        };
+        document.getElementById('close-auth-btn').onclick = () => {
+            document.getElementById('auth-overlay').style.display = 'none';
+            document.getElementById('auth-error').innerText = "";
+        };
+
+        // --- HELPER: GET ACTIVE DISPLAY NAME ---
+        function getActiveName(user) {
+            if (user && !user.isAnonymous) {
+                return user.displayName || user.email.split('@')[0];
+            }
+            return chosenGuestName || "Guest";
+        }
 
         // --- ONLINE PRESENCE SYSTEM ---
         function setupOnlinePresence(user) {
-            const userName = user.displayName || user.email.split('@')[0];
+            const userName = getActiveName(user);
+            const isGuest = user.isAnonymous;
             const userStatusRef = ref(db, `online_users/${user.uid}`);
             const connectedRef = ref(db, '.info/connected');
 
             onValue(connectedRef, (snap) => {
                 if (snap.val() === true) {
-                    // Automatically remove user from online list when they close tab/disconnect
                     onDisconnect(userStatusRef).remove();
-                    // Set user as online
                     set(userStatusRef, {
                         name: userName,
+                        isGuest: isGuest,
                         status: "online",
                         lastSeen: serverTimestamp()
                     });
@@ -183,7 +271,6 @@
             });
         }
 
-        // Listen for changes in the online users list
         onValue(ref(db, 'online_users'), (snap) => {
             const listEl = document.getElementById('online-users-list');
             const countEl = document.getElementById('online-count');
@@ -202,29 +289,73 @@
                 const item = document.createElement('div');
                 item.className = 'online-user-item';
                 const isMe = uid === auth.currentUser?.uid;
+                const tag = data.isGuest ? '<span style="color:var(--subtext); font-size:0.68rem;">[Guest]</span>' : '<span style="color:var(--gold); font-size:0.68rem;">★</span>';
                 item.innerHTML = `
                     <span class="status-dot"></span>
                     <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                        ${data.name} ${isMe ? '<b style="color:var(--primary); font-size:0.7rem;">(You)</b>' : ''}
+                        ${data.name} ${tag} ${isMe ? '<b style="color:var(--primary); font-size:0.7rem;">(You)</b>' : ''}
                     </span>
                 `;
                 listEl.appendChild(item);
             });
         });
 
-        // --- AUTH ---
-        onAuthStateChanged(auth, (u) => {
-            document.getElementById('auth-overlay').style.display = u ? 'none' : 'flex';
-            document.getElementById('main-platform').style.display = u ? 'flex' : 'none';
-            if(u) {
-                setupOnlinePresence(u);
-                onValue(ref(db, `users/${u.uid}/coins`), (s) => {
+        // --- INITIALIZE SESSION UI & COINS ---
+        function initializeSession(user) {
+            const isRegistered = !user.isAnonymous;
+
+            // Hide modals, show chat
+            document.getElementById('username-overlay').style.display = 'none';
+            document.getElementById('auth-overlay').style.display = 'none';
+            document.getElementById('main-platform').style.display = 'flex';
+
+            // Clean up old coin listener if switching from guest to registered
+            if (coinListenerRef) off(coinListenerRef);
+
+            if (isRegistered) {
+                document.getElementById('guest-nav-controls').style.display = 'none';
+                document.getElementById('user-nav-controls').style.display = 'flex';
+                document.getElementById('chat-input').placeholder = "Transmit message... (+10💰)";
+
+                coinListenerRef = ref(db, `users/${user.uid}/coins`);
+                onValue(coinListenerRef, (s) => {
                     currentCoins = s.val() || 0;
                     document.getElementById('coin-count').innerText = currentCoins;
+                    document.getElementById('redeem-big').innerText = "BIG (100💰)";
+                    document.getElementById('redeem-broadcast').innerText = "BROADCAST (500💰)";
                     document.getElementById('redeem-big').disabled = currentCoins < 100;
                     document.getElementById('redeem-broadcast').disabled = currentCoins < 500;
                 });
-                joinRoom('global');
+            } else {
+                currentCoins = 0;
+                document.getElementById('guest-nav-controls').style.display = 'flex';
+                document.getElementById('user-nav-controls').style.display = 'none';
+                document.getElementById('guest-badge').innerText = `👤 ${chosenGuestName}`;
+                document.getElementById('chat-input').placeholder = "Transmit message as Guest (Login to earn 💰)...";
+                
+                document.getElementById('redeem-big').innerText = "🔒 BIG (Login to Unlock)";
+                document.getElementById('redeem-broadcast').innerText = "🔒 BROADCAST (Login to Unlock)";
+                document.getElementById('redeem-big').disabled = true;
+                document.getElementById('redeem-broadcast').disabled = true;
+            }
+
+            setupOnlinePresence(user);
+            if (!messageListener) joinRoom('global');
+        }
+
+        // --- AUTH STATE OBSERVER ---
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // If an anonymous session persists on reload but no username is stored, prompt for username first
+                if (user.isAnonymous && !chosenGuestName) {
+                    document.getElementById('username-overlay').style.display = 'flex';
+                    document.getElementById('main-platform').style.display = 'none';
+                    return;
+                }
+                initializeSession(user);
+            } else {
+                document.getElementById('main-platform').style.display = 'none';
+                document.getElementById('username-overlay').style.display = 'flex';
             }
         });
 
@@ -253,20 +384,32 @@
         // --- MESSAGING ---
         window.sendMessage = async (type) => {
             if ((Date.now() - lastSentTime) / 1000 < 3) return;
+            const user = auth.currentUser;
+            if (!user) return;
+
             const input = document.getElementById('chat-input'), text = input.value.trim();
             if(!text) return;
 
+            const isRegistered = !user.isAnonymous;
             const cost = type === 'broadcast' ? 500 : (type === 'big' ? 100 : 0);
-            if(cost > currentCoins) return alert("Insufficient Coins!");
+
+            if (cost > 0) {
+                if (!isRegistered) return alert("Please login in the top corner to unlock Coin features!");
+                if (cost > currentCoins) return alert("Insufficient Coins!");
+            }
 
             lastSentTime = Date.now();
-            runTransaction(ref(db, `users/${auth.currentUser.uid}/coins`), (v) => type === 'normal' ? (v || 0) + 10 : (v || 0) - cost);
 
-            const name = auth.currentUser.displayName || auth.currentUser.email.split('@')[0];
+            // Only registered accounts earn or spend coins
+            if (isRegistered) {
+                runTransaction(ref(db, `users/${user.uid}/coins`), (v) => type === 'normal' ? (v || 0) + 10 : (v || 0) - cost);
+            }
+
+            const name = getActiveName(user);
             if(type === 'broadcast') {
                 set(ref(db, 'global_broadcast'), { name, text, expiry: Date.now() + 7000 });
             } else {
-                push(ref(db, `rooms/${currentRoom}/messages`), { uid: auth.currentUser.uid, name, text, isBig: type === 'big', time: serverTimestamp() });
+                push(ref(db, `rooms/${currentRoom}/messages`), { uid: user.uid, name, text, isBig: type === 'big', time: serverTimestamp() });
             }
             input.value = "";
             startCooldown();
@@ -293,20 +436,31 @@
             }
         });
 
-        // --- INTERFACE & LOGOUT CLEANUP ---
+        // --- INTERFACE & AUTH HANDLERS ---
+        const authError = document.getElementById('auth-error');
         document.getElementById('send-btn').onclick = () => sendMessage('normal');
         document.getElementById('chat-input').addEventListener('keypress', (e) => {
             if (e.key === 'Enter' && !document.getElementById('send-btn').disabled) sendMessage('normal');
         });
         document.getElementById('theme-toggle').onclick = () => document.body.setAttribute('data-theme', document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-        document.getElementById('email-login-btn').onclick = () => signInWithEmailAndPassword(auth, email.value, password.value).catch(e => alert(e.message));
-        document.getElementById('email-signup-btn').onclick = () => createUserWithEmailAndPassword(auth, email.value, password.value).catch(e => alert(e.message));
-        document.getElementById('google-login-btn').onclick = () => signInWithPopup(auth, googleProvider);
+        
+        document.getElementById('email-login-btn').onclick = async () => {
+            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            signInWithEmailAndPassword(auth, email.value, password.value).catch(e => authError.innerText = e.message);
+        };
+        document.getElementById('email-signup-btn').onclick = async () => {
+            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            createUserWithEmailAndPassword(auth, email.value, password.value).catch(e => authError.innerText = e.message);
+        };
+        document.getElementById('google-login-btn').onclick = async () => {
+            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            signInWithPopup(auth, googleProvider).catch(e => authError.innerText = e.message);
+        };
         document.getElementById('logout-btn').onclick = async () => {
             if (auth.currentUser) {
                 await remove(ref(db, `online_users/${auth.currentUser.uid}`));
             }
-            signOut(auth);
+            await signOut(auth);
         };
     </script>
 </body>
