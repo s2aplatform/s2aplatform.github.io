@@ -84,6 +84,7 @@
             </p>
             <input type="text" id="guest-username-input" class="room-input" style="width:100%; margin-bottom:12px; display:block; box-sizing:border-box; padding: 12px; color:white; background:#141414;" placeholder="Enter your Roblox / Dev Username..." maxlength="20">
             <button id="enter-chat-btn" class="btn btn-primary" style="width:100%; justify-content:center; padding: 12px;">Enter Chat as Guest</button>
+            <div id="guest-error" style="color:var(--danger); font-size:0.78rem; margin-top:10px;"></div>
             <div style="margin-top: 14px; font-size: 0.75rem; color: var(--subtext);">
                 Want to earn 💰 Coins? <a href="#" id="open-login-from-start" style="color: var(--gold); text-decoration: none; font-weight: bold;">Sign In / Register</a>
             </div>
@@ -198,9 +199,9 @@
         let lastSentTime = 0;
         let messageListener = null;
         let coinListenerRef = null;
+        let activeSessionUser = null; // Holds either Firebase User OR local guest fallback
         let chosenGuestName = localStorage.getItem('s2a_guest_name') || "";
 
-        // Pre-fill saved username if available
         if (chosenGuestName) {
             document.getElementById('guest-username-input').value = chosenGuestName;
         }
@@ -208,20 +209,32 @@
         // --- GUEST ENTRY FLOW ---
         async function enterAsGuest() {
             const nameInput = document.getElementById('guest-username-input').value.trim();
-            if (!nameInput) return alert("Please enter a username first!");
+            const errEl = document.getElementById('guest-error');
+            if (!nameInput) {
+                errEl.innerText = "Please enter a username first!";
+                return;
+            }
             
+            errEl.innerText = "Connecting...";
             chosenGuestName = nameInput;
             localStorage.setItem('s2a_guest_name', chosenGuestName);
 
             try {
-                // Uses Firebase Anonymous Auth so database security rules (auth != null) stay protected
-                if (!auth.currentUser) {
-                    await signInAnonymously(auth);
-                } else {
+                if (auth.currentUser) {
                     initializeSession(auth.currentUser);
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    initializeSession(cred.user);
                 }
             } catch (e) {
-                alert("Connection error: " + e.message);
+                // Fallback if Anonymous Auth is disabled in Firebase Console
+                console.warn("Anonymous auth disabled, using fallback guest ID:", e.code);
+                let fallbackUid = localStorage.getItem('s2a_fallback_uid');
+                if (!fallbackUid) {
+                    fallbackUid = 'guest_' + Math.random().toString(36).substring(2, 11);
+                    localStorage.setItem('s2a_fallback_uid', fallbackUid);
+                }
+                initializeSession({ uid: fallbackUid, isAnonymous: true });
             }
         }
 
@@ -266,7 +279,7 @@
                         isGuest: isGuest,
                         status: "online",
                         lastSeen: serverTimestamp()
-                    });
+                    }).catch(err => console.error("Presence write blocked by DB rules:", err));
                 }
             });
         }
@@ -288,7 +301,7 @@
             entries.forEach(([uid, data]) => {
                 const item = document.createElement('div');
                 item.className = 'online-user-item';
-                const isMe = uid === auth.currentUser?.uid;
+                const isMe = uid === activeSessionUser?.uid;
                 const tag = data.isGuest ? '<span style="color:var(--subtext); font-size:0.68rem;">[Guest]</span>' : '<span style="color:var(--gold); font-size:0.68rem;">★</span>';
                 item.innerHTML = `
                     <span class="status-dot"></span>
@@ -302,14 +315,14 @@
 
         // --- INITIALIZE SESSION UI & COINS ---
         function initializeSession(user) {
+            activeSessionUser = user;
             const isRegistered = !user.isAnonymous;
 
-            // Hide modals, show chat
+            document.getElementById('guest-error').innerText = "";
             document.getElementById('username-overlay').style.display = 'none';
             document.getElementById('auth-overlay').style.display = 'none';
             document.getElementById('main-platform').style.display = 'flex';
 
-            // Clean up old coin listener if switching from guest to registered
             if (coinListenerRef) off(coinListenerRef);
 
             if (isRegistered) {
@@ -340,20 +353,19 @@
             }
 
             setupOnlinePresence(user);
-            if (!messageListener) joinRoom('global');
+            joinRoom(currentRoom || 'global');
         }
 
         // --- AUTH STATE OBSERVER ---
         onAuthStateChanged(auth, (user) => {
             if (user) {
-                // If an anonymous session persists on reload but no username is stored, prompt for username first
                 if (user.isAnonymous && !chosenGuestName) {
                     document.getElementById('username-overlay').style.display = 'flex';
                     document.getElementById('main-platform').style.display = 'none';
                     return;
                 }
                 initializeSession(user);
-            } else {
+            } else if (!activeSessionUser) {
                 document.getElementById('main-platform').style.display = 'none';
                 document.getElementById('username-overlay').style.display = 'flex';
             }
@@ -363,7 +375,10 @@
         window.joinRoom = (target) => {
             const code = target || document.getElementById('room-code-input').value.trim().toLowerCase();
             if(!code) return;
-            if(messageListener) off(ref(db, `rooms/${currentRoom}/messages`));
+            if(messageListener) {
+                off(ref(db, `rooms/${currentRoom}/messages`));
+                messageListener = null;
+            }
             
             currentRoom = code;
             document.getElementById('current-room-display').innerText = `Room: ${currentRoom.toUpperCase()}`;
@@ -373,7 +388,7 @@
             messageListener = onChildAdded(ref(db, `rooms/${currentRoom}/messages`), (snap) => {
                 const d = snap.val();
                 const div = document.createElement('div');
-                const isMine = d.uid === auth.currentUser?.uid;
+                const isMine = d.uid === activeSessionUser?.uid;
                 div.className = `message ${isMine ? 'mine' : ''} ${d.isBig ? 'big-style' : ''}`;
                 div.innerHTML = `<b>${d.name}</b><span>${d.text}</span>`;
                 document.getElementById('chat-messages').appendChild(div);
@@ -384,8 +399,8 @@
         // --- MESSAGING ---
         window.sendMessage = async (type) => {
             if ((Date.now() - lastSentTime) / 1000 < 3) return;
-            const user = auth.currentUser;
-            if (!user) return;
+            const user = activeSessionUser;
+            if (!user) return alert("Please enter a username first!");
 
             const input = document.getElementById('chat-input'), text = input.value.trim();
             if(!text) return;
@@ -398,21 +413,30 @@
                 if (cost > currentCoins) return alert("Insufficient Coins!");
             }
 
-            lastSentTime = Date.now();
-
-            // Only registered accounts earn or spend coins
-            if (isRegistered) {
-                runTransaction(ref(db, `users/${user.uid}/coins`), (v) => type === 'normal' ? (v || 0) + 10 : (v || 0) - cost);
-            }
-
             const name = getActiveName(user);
-            if(type === 'broadcast') {
-                set(ref(db, 'global_broadcast'), { name, text, expiry: Date.now() + 7000 });
-            } else {
-                push(ref(db, `rooms/${currentRoom}/messages`), { uid: user.uid, name, text, isBig: type === 'big', time: serverTimestamp() });
+            try {
+                if(type === 'broadcast') {
+                    await set(ref(db, 'global_broadcast'), { name, text, expiry: Date.now() + 7000 });
+                } else {
+                    await push(ref(db, `rooms/${currentRoom}/messages`), { 
+                        uid: user.uid, 
+                        name, 
+                        text, 
+                        isBig: type === 'big', 
+                        time: serverTimestamp() 
+                    });
+                }
+
+                lastSentTime = Date.now();
+                input.value = "";
+                startCooldown();
+
+                if (isRegistered) {
+                    runTransaction(ref(db, `users/${user.uid}/coins`), (v) => type === 'normal' ? (v || 0) + 10 : (v || 0) - cost);
+                }
+            } catch (err) {
+                alert("Failed to send message: " + err.message + "\n\nMake sure Anonymous Auth is enabled in Firebase Console!");
             }
-            input.value = "";
-            startCooldown();
         };
 
         function startCooldown() {
@@ -445,20 +469,25 @@
         document.getElementById('theme-toggle').onclick = () => document.body.setAttribute('data-theme', document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
         
         document.getElementById('email-login-btn').onclick = async () => {
-            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            if (activeSessionUser) await remove(ref(db, `online_users/${activeSessionUser.uid}`)).catch(()=>{});
             signInWithEmailAndPassword(auth, email.value, password.value).catch(e => authError.innerText = e.message);
         };
         document.getElementById('email-signup-btn').onclick = async () => {
-            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            if (activeSessionUser) await remove(ref(db, `online_users/${activeSessionUser.uid}`)).catch(()=>{});
             createUserWithEmailAndPassword(auth, email.value, password.value).catch(e => authError.innerText = e.message);
         };
         document.getElementById('google-login-btn').onclick = async () => {
-            if (auth.currentUser?.isAnonymous) await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            if (activeSessionUser) await remove(ref(db, `online_users/${activeSessionUser.uid}`)).catch(()=>{});
             signInWithPopup(auth, googleProvider).catch(e => authError.innerText = e.message);
         };
         document.getElementById('logout-btn').onclick = async () => {
-            if (auth.currentUser) {
-                await remove(ref(db, `online_users/${auth.currentUser.uid}`));
+            if (activeSessionUser) {
+                await remove(ref(db, `online_users/${activeSessionUser.uid}`)).catch(()=>{});
+            }
+            activeSessionUser = null;
+            if (messageListener) {
+                off(ref(db, `rooms/${currentRoom}/messages`));
+                messageListener = null;
             }
             await signOut(auth);
         };
