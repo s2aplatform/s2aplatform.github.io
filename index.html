@@ -46,10 +46,36 @@
         #chat-messages { flex: 1; overflow-y: auto; padding: 25px; display: flex; flex-direction: column; gap: 12px; background: var(--chat-bg); }
         .message { background: var(--msg-bg); padding: 12px 16px; border-radius: 12px; max-width: 75%; position: relative; word-wrap: break-word; }
         .message.mine { align-self: flex-end; background: var(--primary); color: white; }
-        .message b { font-size: 0.75rem; color: var(--primary); display: block; margin-bottom: 2px; }
-        .message.mine b { color: rgba(255,255,255,0.85); }
+        .message-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 3px; }
+        .message b { font-size: 0.75rem; color: var(--primary); }
+        .message.mine b { color: rgba(255,255,255,0.9); }
         .message.big-style { border: 3px solid var(--gold); background: #000 !important; max-width: 90%; }
-        .message.big-style span { font-size: 2.2rem; font-weight: 800; color: var(--gold); }
+        .message.big-style span.msg-text { font-size: 2.2rem; font-weight: 800; color: var(--gold); display: block; }
+
+        /* --- DELETE BUTTON & OWNER BADGE --- */
+        .delete-msg-btn {
+            background: rgba(0, 0, 0, 0.25);
+            border: none;
+            color: rgba(255, 255, 255, 0.75);
+            border-radius: 6px;
+            padding: 2px 6px;
+            font-size: 0.72rem;
+            cursor: pointer;
+            opacity: 0.45;
+            transition: 0.2s;
+        }
+        .message:hover .delete-msg-btn { opacity: 1; }
+        .delete-msg-btn:hover { background: var(--danger); color: white; }
+        .owner-badge {
+            background: linear-gradient(135deg, #ffd700, #ff6d00);
+            color: #000;
+            font-size: 0.62rem;
+            font-weight: 900;
+            padding: 1px 6px;
+            border-radius: 4px;
+            margin-left: 4px;
+            letter-spacing: 0.5px;
+        }
 
         /* --- TYPING INDICATOR --- */
         #typing-indicator {
@@ -62,16 +88,10 @@
             align-items: center;
             gap: 6px;
         }
-        .typing-dots {
-            display: inline-flex;
-            gap: 3px;
-        }
+        .typing-dots { display: inline-flex; gap: 3px; }
         .typing-dots span {
-            width: 4px;
-            height: 4px;
-            background: var(--primary);
-            border-radius: 50%;
-            animation: typingBounce 1.2s infinite ease-in-out;
+            width: 4px; height: 4px; background: var(--primary);
+            border-radius: 50%; animation: typingBounce 1.2s infinite ease-in-out;
         }
         .typing-dots span:nth-child(2) { animation-delay: 0.2s; }
         .typing-dots span:nth-child(3) { animation-delay: 0.4s; }
@@ -156,6 +176,7 @@
                 </div>
 
                 <div id="user-nav-controls" style="display:none; align-items:center; gap:12px;">
+                    <span id="owner-nav-tag" class="owner-badge" style="display:none;">👑 OWNER</span>
                     <div style="color:var(--gold); font-weight:bold; font-size:0.9rem;">💰 <span id="coin-count">0</span></div>
                     <button id="logout-btn" class="btn btn-secondary" style="font-size:0.7rem; padding:4px 8px">Logout</button>
                 </div>
@@ -182,6 +203,7 @@
                     </div>
                     <!-- TYPING INDICATOR DIRECTLY UNDER INPUT BOX -->
                     <div id="typing-indicator"></div>
+                    <div id="filter-warning" style="display:none; color:var(--danger); font-size:0.75rem; font-weight:bold; margin-bottom:5px;">⚠️ Message blocked: Profanity / inappropriate language is not allowed!</div>
                     <div id="cooldown-text" style="display:none; color:var(--danger); font-size:0.7rem; margin-bottom:5px">Wait <span id="seconds">3</span>s...</div>
                     <div style="display:flex; gap:10px">
                         <button id="redeem-big" onclick="sendMessage('big')" class="btn btn-secondary" style="flex:1; font-size:0.7rem; border-color:var(--gold)" disabled>🔒 BIG (100💰)</button>
@@ -206,7 +228,7 @@
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-        import { getDatabase, ref, push, onChildAdded, onValue, runTransaction, serverTimestamp, off, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+        import { getDatabase, ref, push, onChildAdded, onChildRemoved, onValue, runTransaction, serverTimestamp, off, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyAVPhbTlWBa0xBw0wo2wMU7XwynwqwVzGM",
@@ -221,10 +243,12 @@
         const db = getDatabase(app);
         const googleProvider = new GoogleAuthProvider();
 
+        const OWNER_EMAIL = "bobatak7096@gmail.com";
+
         let currentRoom = "global";
         let currentCoins = 0;
         let lastSentTime = 0;
-        let messageListener = null;
+        let currentRoomMessagesRef = null;
         let typingListenerRef = null;
         let typingTimeout = null;
         let isCurrentlyTyping = false;
@@ -236,12 +260,64 @@
             document.getElementById('guest-username-input').value = chosenGuestName;
         }
 
+        // --- OWNER CHECK ---
+        function isOwner(user) {
+            return !!(user && !user.isAnonymous && user.email && user.email.toLowerCase() === OWNER_EMAIL);
+        }
+
+        // --- BAD WORDS FILTER SYSTEM ---
+        const BAD_WORDS = [
+            "fuck", "fucker", "fucking", "fuk", "fck", "f*ck",
+            "bitch", "b!tch", "biatch", "b1tch",
+            "shit", "sh!t", "bullshit",
+            "asshole", "dumbass", "motherfucker", "mf",
+            "bastard", "dick", "dickhead", "cock", "pussy",
+            "cunt", "whore", "slut", "retard", "retarded",
+            "nigger", "nigga", "faggot", "fag", "kys", "kill yourself"
+        ];
+
+        function containsBadWords(text) {
+            const lower = text.toLowerCase();
+            // Check raw text with word boundaries & leetspeak symbols
+            const normalized = lower
+                .replace(/[@4]/g, 'a')
+                .replace(/[3]/g, 'e')
+                .replace(/[!1|]/g, 'i')
+                .replace(/[0]/g, 'o')
+                .replace(/[$5]/g, 's')
+                .replace(/[7]/g, 't');
+
+            // Strip punctuation/spaces to catch spaced-out bypasses like "f u c k" or "b.i.t.c.h"
+            const collapsed = normalized.replace(/[^a-z0-9]/g, '');
+
+            for (const word of BAD_WORDS) {
+                const cleanWord = word.replace(/[^a-z0-9]/g, '');
+                // Word-boundary check on normalized text
+                const regex = new RegExp(`\\b${cleanWord}\\b`, 'i');
+                if (regex.test(normalized)) return true;
+
+                // Substring check on collapsed text for longer profanities (4+ chars)
+                if (cleanWord.length >= 4 && collapsed.includes(cleanWord)) return true;
+            }
+            return false;
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>"']/g, (m) => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
         // --- GUEST ENTRY FLOW ---
         async function enterAsGuest() {
             const nameInput = document.getElementById('guest-username-input').value.trim();
             const errEl = document.getElementById('guest-error');
             if (!nameInput) {
                 errEl.innerText = "Please enter a username first!";
+                return;
+            }
+            if (containsBadWords(nameInput)) {
+                errEl.innerText = "Username contains inappropriate words!";
                 return;
             }
             
@@ -319,6 +395,7 @@
         }
 
         document.getElementById('chat-input').addEventListener('input', (e) => {
+            document.getElementById('filter-warning').style.display = 'none';
             if (e.target.value.trim().length > 0) {
                 setTypingState(true);
             } else {
@@ -327,9 +404,7 @@
         });
 
         function listenToRoomTyping(roomCode) {
-            if (typingListenerRef) {
-                off(typingListenerRef);
-            }
+            if (typingListenerRef) off(typingListenerRef);
             const indicatorEl = document.getElementById('typing-indicator');
             indicatorEl.innerHTML = "";
 
@@ -341,8 +416,6 @@
                     return;
                 }
 
-                // Filter out self and entries older than 10 seconds
-                const now = Date.now();
                 const typers = Object.entries(data)
                     .filter(([uid, info]) => uid !== activeSessionUser?.uid && info?.name)
                     .map(([, info]) => info.name);
@@ -351,14 +424,10 @@
                     indicatorEl.innerHTML = "";
                 } else {
                     let text = "";
-                    if (typers.length === 1) {
-                        text = `${typers[0]} is typing...`;
-                    } else if (typers.length === 2) {
-                        text = `${typers[0]} and ${typers[1]} are typing...`;
-                    } else {
-                        text = `${typers.length} devs are typing...`;
-                    }
-                    indicatorEl.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span> ${text}`;
+                    if (typers.length === 1) text = `${typers[0]} is typing...`;
+                    else if (typers.length === 2) text = `${typers[0]} and ${typers[1]} are typing...`;
+                    else text = `${typers.length} devs are typing...`;
+                    indicatorEl.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span> ${escapeHTML(text)}`;
                 }
             });
         }
@@ -376,6 +445,7 @@
                     set(userStatusRef, {
                         name: userName,
                         isGuest: isGuest,
+                        isOwner: isOwner(user),
                         status: "online",
                         lastSeen: serverTimestamp()
                     }).catch(err => console.error("Presence write blocked by DB rules:", err));
@@ -401,26 +471,42 @@
                 const item = document.createElement('div');
                 item.className = 'online-user-item';
                 const isMe = uid === activeSessionUser?.uid;
-                const tag = data.isGuest ? '<span style="color:var(--subtext); font-size:0.68rem;">[Guest]</span>' : '<span style="color:var(--gold); font-size:0.68rem;">★</span>';
+                let tag = data.isGuest 
+                    ? '<span style="color:var(--subtext); font-size:0.68rem;">[Guest]</span>' 
+                    : '<span style="color:var(--gold); font-size:0.68rem;">★</span>';
+                if (data.isOwner) tag = '<span class="owner-badge">OWNER</span>';
+
                 item.innerHTML = `
                     <span class="status-dot"></span>
                     <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                        ${data.name} ${tag} ${isMe ? '<b style="color:var(--primary); font-size:0.7rem;">(You)</b>' : ''}
+                        ${escapeHTML(data.name)} ${tag} ${isMe ? '<b style="color:var(--primary); font-size:0.7rem;">(You)</b>' : ''}
                     </span>
                 `;
                 listEl.appendChild(item);
             });
         });
 
+        // --- DELETE MESSAGE SYSTEM ---
+        window.deleteMessage = async (msgId) => {
+            if (!activeSessionUser || !msgId) return;
+            try {
+                await remove(ref(db, `rooms/${currentRoom}/messages/${msgId}`));
+            } catch (err) {
+                alert("Unable to delete message: " + err.message);
+            }
+        };
+
         // --- INITIALIZE SESSION UI & COINS ---
         function initializeSession(user) {
             activeSessionUser = user;
             const isRegistered = !user.isAnonymous;
+            const userIsOwner = isOwner(user);
 
             document.getElementById('guest-error').innerText = "";
             document.getElementById('username-overlay').style.display = 'none';
             document.getElementById('auth-overlay').style.display = 'none';
             document.getElementById('main-platform').style.display = 'flex';
+            document.getElementById('owner-nav-tag').style.display = userIsOwner ? 'inline-block' : 'none';
 
             if (coinListenerRef) off(coinListenerRef);
 
@@ -470,17 +556,16 @@
             }
         });
 
-        // --- ROOMS ---
+        // --- ROOMS & REAL-TIME MESSAGE RENDER / DELETE SYNC ---
         window.joinRoom = (target) => {
             const code = target || document.getElementById('room-code-input').value.trim().toLowerCase();
             if(!code) return;
 
-            // Clear typing status in old room before switching
             setTypingState(false);
 
-            if(messageListener) {
-                off(ref(db, `rooms/${currentRoom}/messages`));
-                messageListener = null;
+            if(currentRoomMessagesRef) {
+                off(currentRoomMessagesRef);
+                currentRoomMessagesRef = null;
             }
             
             currentRoom = code;
@@ -490,14 +575,38 @@
             
             listenToRoomTyping(currentRoom);
 
-            messageListener = onChildAdded(ref(db, `rooms/${currentRoom}/messages`), (snap) => {
+            currentRoomMessagesRef = ref(db, `rooms/${currentRoom}/messages`);
+
+            // Render new messages
+            onChildAdded(currentRoomMessagesRef, (snap) => {
                 const d = snap.val();
+                const msgId = snap.key;
                 const div = document.createElement('div');
+                div.id = `msg-${msgId}`;
+
                 const isMine = d.uid === activeSessionUser?.uid;
+                const canDelete = isMine || isOwner(activeSessionUser);
+                const ownerTag = d.isOwner ? '<span class="owner-badge">OWNER</span>' : '';
+                const deleteBtnHTML = canDelete 
+                    ? `<button class="delete-msg-btn" title="Delete message" onclick="window.deleteMessage('${msgId}')">🗑️</button>` 
+                    : '';
+
                 div.className = `message ${isMine ? 'mine' : ''} ${d.isBig ? 'big-style' : ''}`;
-                div.innerHTML = `<b>${d.name}</b><span>${d.text}</span>`;
+                div.innerHTML = `
+                    <div class="message-header">
+                        <b>${escapeHTML(d.name)}${ownerTag}</b>
+                        ${deleteBtnHTML}
+                    </div>
+                    <span class="msg-text">${escapeHTML(d.text)}</span>
+                `;
                 document.getElementById('chat-messages').appendChild(div);
                 document.getElementById('chat-messages').scrollTop = document.getElementById('chat-messages').scrollHeight;
+            });
+
+            // Remove deleted messages from UI in real time for all users
+            onChildRemoved(currentRoomMessagesRef, (snap) => {
+                const el = document.getElementById(`msg-${snap.key}`);
+                if (el) el.remove();
             });
         };
 
@@ -507,8 +616,17 @@
             const user = activeSessionUser;
             if (!user) return alert("Please enter a username first!");
 
-            const input = document.getElementById('chat-input'), text = input.value.trim();
+            const input = document.getElementById('chat-input');
+            const text = input.value.trim();
             if(!text) return;
+
+            // Bad words filter check
+            if (containsBadWords(text)) {
+                const warnEl = document.getElementById('filter-warning');
+                warnEl.style.display = 'block';
+                alert("🚫 Your message contains inappropriate language and cannot be sent.");
+                return;
+            }
 
             const isRegistered = !user.isAnonymous;
             const cost = type === 'broadcast' ? 500 : (type === 'big' ? 100 : 0);
@@ -527,12 +645,12 @@
                         uid: user.uid, 
                         name, 
                         text, 
-                        isBig: type === 'big', 
+                        isBig: type === 'big',
+                        isOwner: isOwner(user),
                         time: serverTimestamp() 
                     });
                 }
 
-                // Immediately clear typing indicator on send
                 setTypingState(false);
 
                 lastSentTime = Date.now();
@@ -560,7 +678,7 @@
         // --- BROADCAST LISTENER ---
         onValue(ref(db, 'global_broadcast'), (s) => {
             const d = s.val();
-            if(d && d.expiry > Date.now()) {
+            if(d && d.expiry > Date.now() && !containsBadWords(d.text || "")) {
                 const el = document.getElementById('broadcast-screen');
                 el.innerText = `${d.name}: ${d.text}`;
                 el.style.display = 'flex';
@@ -597,9 +715,9 @@
                 await remove(ref(db, `online_users/${activeSessionUser.uid}`)).catch(()=>{});
             }
             activeSessionUser = null;
-            if (messageListener) {
-                off(ref(db, `rooms/${currentRoom}/messages`));
-                messageListener = null;
+            if (currentRoomMessagesRef) {
+                off(currentRoomMessagesRef);
+                currentRoomMessagesRef = null;
             }
             if (typingListenerRef) {
                 off(typingListenerRef);
